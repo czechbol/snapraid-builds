@@ -1,0 +1,39 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Annotated versions in the Dockerfile, with the release asset checksum where present",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG [A-Z]+_VERSION=(?<currentValue>\\S+)(\\nARG [A-Z]+_SHA256=(?<currentDigest>[a-f0-9]{64}))?"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "nfpm image used by the workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/build\\.yml$/"],
+      "matchStrings": ["NFPM_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>\\S+)"],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "SnapRAID versions are major.minor; a daemon release can require a newer engine",
+      "matchPackageNames": ["amadvance/snapraid", "amadvance/snapraid-daemon"],
+      "versioning": "loose",
+      "groupName": "snapraid"
+    },
+    {
+      "description": "Merge minor and patch updates once the smoke tests pass",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "description": "Major updates wait for approval",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

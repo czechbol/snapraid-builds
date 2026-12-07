@@ -1,0 +1,31 @@
+services:
+  snapraid:
+    image: ghcr.io/czechbol/snapraid:15.2-d2.2-r1
+    container_name: snapraid
+    restart: unless-stopped
+    init: true
+    # Time to save state if stopped during a sync
+    stop_grace_period: 5m
+    environment:
+      TZ: Europe/Prague
+    ports:
+      - "7627:7627"
+    volumes:
+      # snapraidd.conf and snapraid.conf
+      - ./config:/config
+      - ./logs:/var/log/snapraid
+      # Disks use the same paths as on the host. A missing source stops the container from being created.
+      - { type: bind, source: /mnt/disk1, target: /mnt/disk1, bind: { create_host_path: false } }
+      - { type: bind, source: /mnt/parity, target: /mnt/parity, bind: { create_host_path: false } }
+      # Content file kept off the array. Mount the directory, not the file.
+      - /var/lib/snapraid:/var/lib/snapraid
+      # Filesystem UUIDs need /dev/disk/by-uuid and the device nodes its links point to
+      - /dev:/dev:ro
+      # Only for pausing containers. This gives the daemon control of Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # SMART access. Untested: adjust the device list, or fall back to privileged: true.
+    devices:
+      - /dev/sda
+      - /dev/sdc
+    cap_add:
+      - SYS_RAWIO

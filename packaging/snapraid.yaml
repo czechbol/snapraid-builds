@@ -1,0 +1,16 @@
+name: snapraid
+arch: ${PKG_ARCH}
+version: ${PKG_VERSION}
+version_schema: none
+release: ${PKG_RELEASE}
+maintainer: czechbol <23433740+czechbol@users.noreply.github.com>
+description: SnapRAID, statically cross-built from the upstream release.
+homepage: https://www.snapraid.it
+license: GPL-3.0-or-later
+section: admin
+recommends:
+  - smartmontools
+contents:
+  - src: ./dist/snapraid/usr/
+    dst: /usr/
+    type: tree

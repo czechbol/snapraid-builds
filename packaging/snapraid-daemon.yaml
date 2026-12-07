@@ -1,0 +1,19 @@
+name: snapraid-daemon
+arch: ${PKG_ARCH}
+version: ${PKG_VERSION}
+version_schema: none
+release: ${PKG_RELEASE}
+maintainer: czechbol <23433740+czechbol@users.noreply.github.com>
+description: SnapRAID Daemon, statically cross-built from the upstream release.
+homepage: https://github.com/amadvance/snapraid-daemon
+license: GPL-3.0-or-later
+section: admin
+depends:
+  - snapraid (>= 15.0)
+recommends:
+  - curl
+  - smartmontools
+contents:
+  - src: ./dist/daemon/usr/
+    dst: /usr/
+    type: tree

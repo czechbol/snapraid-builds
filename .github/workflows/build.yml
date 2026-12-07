@@ -1,0 +1,112 @@
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "examples/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/snapraid
+  NFPM_IMAGE: goreleaser/nfpm:v2.49.0
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          # Native runner: the daemon uses fexecve, which fails under qemu-user
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: snapraid:test
+      - name: Smoke test
+        run: docker run --rm --network none -v "$PWD/test/smoke.sh:/smoke.sh:ro" --entrypoint /smoke.sh snapraid:test
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read versions
+        id: v
+        run: |
+          snapraid=$(sed -n 's/^ARG SNAPRAID_VERSION=v//p' Dockerfile)
+          daemon=$(sed -n 's/^ARG DAEMON_VERSION=v//p' Dockerfile)
+          test -n "$snapraid" && test -n "$daemon"
+          {
+            echo "snapraid=$snapraid"
+            echo "daemon=$daemon"
+            echo "tag=$snapraid-d$daemon-r$GITHUB_RUN_NUMBER"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.v.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.tag }}
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+
+      - name: Build packages
+        env:
+          SNAPRAID_VERSION: ${{ steps.v.outputs.snapraid }}
+          DAEMON_VERSION: ${{ steps.v.outputs.daemon }}
+        run: |
+          mkdir packages
+          for arch in amd64 arm64; do
+            rm -rf ./dist
+            docker buildx build --platform "linux/$arch" --target dist --output type=local,dest=./dist .
+            for pkg in snapraid snapraid-daemon; do
+              version=$SNAPRAID_VERSION
+              [ "$pkg" = snapraid-daemon ] && version=$DAEMON_VERSION
+              docker run --rm -v "$PWD:/work" -w /work \
+                -e PKG_ARCH="$arch" -e PKG_VERSION="$version" -e PKG_RELEASE="$GITHUB_RUN_NUMBER" \
+                "$NFPM_IMAGE" package -f "packaging/$pkg.yaml" -p deb -t packages/
+            done
+          done
+
+      - name: Install test
+        run: |
+          for arch in amd64 arm64; do
+            docker run --rm --platform "linux/$arch" -v "$PWD/packages:/packages:ro" \
+              -v "$PWD/test/install.sh:/install.sh:ro" debian:trixie-slim sh /install.sh /packages
+          done
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release create "$TAG" packages/*.deb --target "$GITHUB_SHA" --title "$TAG" --notes "Image: $IMAGE:$TAG"
