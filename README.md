@@ -37,9 +37,16 @@ See `examples/`. Put `snapraidd.conf` and `snapraid.conf` in the mounted `/confi
 1. Stop the existing scheduler (cron, snapraid-runner).
 2. Back up `snapraid.conf` and the content files.
 3. Move a content file that sits directly in `/var` into `/var/lib/snapraid/` and update `snapraid.conf`.
-4. Start the container and check the status before the first sync.
+4. If the content file starts with `SNAPCNT1` or `SNAPCNT2` (12.4 writes `SNAPCNT2`), run one `sync` with SnapRAID 14.10. SnapRAID 15 rejects these formats. This builds a 14.10 binary in `./dist/snapraid/usr/bin/`:
+   ```sh
+   docker buildx build --platform linux/arm64 --target dist --output type=local,dest=./dist \
+     --build-arg SNAPRAID_VERSION=v14.10 \
+     --build-arg SNAPRAID_SHA256=27be09151c8e779019da7d9e0501b03f56ae83da489cdaf5cd85463075cec9a2 .
+   ```
+   Use `linux/amd64` for an x86-64 host. Run `diff` and review it before `sync`.
+5. Start the container and check the status before the first sync.
 
-Going back from SnapRAID 15 to an older version with the same content files has not been verified.
+Once SnapRAID 15 has saved the content files, older versions such as 12.4 cannot read them.
 
 ## Deploying with Renovate
 
